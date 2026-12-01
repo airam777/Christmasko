@@ -1,0 +1,48 @@
+name: Build Xmas Meltdown APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'app/**'
+      - '*.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/build-apk.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Download official Ruffle self-hosted web player
+        run: |
+          mkdir -p app/src/main/assets/ruffle
+          curl -fL 'https://github.com/ruffle-rs/ruffle/releases/download/v0.8.0/ruffle-0.8.0-web-selfhosted.zip' -o /tmp/ruffle.zip
+          unzip -q /tmp/ruffle.zip -d /tmp/ruffle-package
+          RUFFLE_JS="$(find /tmp/ruffle-package -type f -name 'ruffle.js' | head -n 1)"
+          RUFFLE_WASM="$(find /tmp/ruffle-package -type f -name '*.wasm' | head -n 1)"
+          test -n "$RUFFLE_JS" && test -n "$RUFFLE_WASM"
+          cp "$RUFFLE_JS" app/src/main/assets/ruffle/ruffle.js
+          cp "$RUFFLE_WASM" app/src/main/assets/ruffle/
+      - name: Download original SWF from the selected commit
+        run: |
+          curl -fL 'https://raw.githubusercontent.com/airam777/Christmasko/c903308aeeb667a09226323897f708ac26872d56/xmas-meltdown.swf' -o app/src/main/assets/xmas-meltdown.swf
+          test "$(wc -c < app/src/main/assets/xmas-meltdown.swf)" -eq 1873554
+          file app/src/main/assets/xmas-meltdown.swf
+      - name: Build offline APK
+        run: gradle assembleDebug
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Xmas-Meltdown-Offline-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
